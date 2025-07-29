@@ -1,5 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { releaseMetadata, getReleaseFile } from '../data/releases';
+import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
+// @ts-ignore
+import { dark } from 'react-syntax-highlighter/dist/cjs/styles/prism';
 
 function ReleaseNotes() {
   const [selectedVersion, setSelectedVersion] = useState(releaseMetadata[0]?.version || '');
@@ -106,58 +109,117 @@ function ReleaseNotes() {
   const renderMarkdown = (content) => {
     if (!content) return null;
     
-    // Enhanced markdown rendering with inline formatting
-    return content.split('\n').map((line, index) => {
+    const lines = content.split('\n');
+    const elements = [];
+    let i = 0;
+    
+    while (i < lines.length) {
+      const line = lines[i];
+      
       if (line.startsWith('# ')) {
-        return (
-          <h1 key={index} className="release-h1">
+        elements.push(
+          <h1 key={i} className="release-h1">
             {parseInlineMarkdown(line.substring(2))}
           </h1>
         );
+        i++;
       } else if (line.startsWith('## ')) {
-        return (
-          <h2 key={index} className="release-h2">
+        elements.push(
+          <h2 key={i} className="release-h2">
             {parseInlineMarkdown(line.substring(3))}
           </h2>
         );
+        i++;
       } else if (line.startsWith('### ')) {
-        return (
-          <h3 key={index} className="release-h3">
+        elements.push(
+          <h3 key={i} className="release-h3">
             {parseInlineMarkdown(line.substring(4))}
           </h3>
         );
+        i++;
       } else if (line.startsWith('#### ')) {
-        return (
-          <h4 key={index} className="release-h4">
+        elements.push(
+          <h4 key={i} className="release-h4">
             {parseInlineMarkdown(line.substring(5))}
           </h4>
         );
+        i++;
+      } else if (line.startsWith('```')) {
+        // Handle code blocks
+        const language = line.substring(3).trim() || 'text';
+        const codeLines = [];
+        i++; // Move past the opening ```
+        
+        while (i < lines.length && !lines[i].startsWith('```')) {
+          codeLines.push(lines[i]);
+          i++;
+        }
+        
+        const codeContent = codeLines.join('\n');
+        elements.push(
+          <div key={`code-${i}`} className="code-block-wrapper" style={{ position: 'relative' }}>
+            <button
+              className="code-copy-button"
+              onClick={() => {
+                navigator.clipboard.writeText(codeContent);
+                // Optional: Add visual feedback
+                const button = event.target;
+                const originalText = button.textContent;
+                button.textContent = 'Copied!';
+                button.classList.add('copied');
+                setTimeout(() => {
+                  button.textContent = originalText;
+                  button.classList.remove('copied');
+                }, 2000);
+              }}
+              title="Copy code to clipboard"
+            >
+              Copy
+            </button>
+            <SyntaxHighlighter
+              language={language}
+              style={dark}
+            >
+              {codeContent}
+            </SyntaxHighlighter>
+          </div>
+        );
+        i++; // Skip the closing ```
+      } else if (line.match(/^\d+\.\s/)) {
+        // Handle numbered lists
+        const match = line.match(/^\d+\.\s(.*)$/);
+        if (match) {
+          elements.push(
+            <div key={i} className="release-list-item numbered">
+              {line.substring(0, line.indexOf('.') + 1)} {parseInlineMarkdown(match[1])}
+            </div>
+          );
+        }
+        i++;
       } else if (line.startsWith('- ')) {
-        return (
-          <div key={index} className="release-list-item">
+        elements.push(
+          <div key={i} className="release-list-item">
             • {parseInlineMarkdown(line.substring(2))}
           </div>
         );
-      } else if (line.startsWith('  - ')) {
+        i++;
+      } else if (line.match(/^\s+- /)) {
         // Handle nested bullets
-        return (
-          <div key={index} className="release-list-item nested">
-            ◦ {parseInlineMarkdown(line.substring(4))}
+        const indent = line.match(/^(\s+)/)[1].length;
+        elements.push(
+          <div key={i} className="release-list-item nested" style={{ marginLeft: `${indent * 10}px` }}>
+            ◦ {parseInlineMarkdown(line.trim().substring(2))}
           </div>
         );
-      } else if (line.trim() === '') {
-        return <div key={index} className="release-spacer" />;
-      } else if (line.trim() === '---') {
-        // Handle horizontal rules
-        return <hr key={index} className="release-divider" />;
+        i++;
       } else if (line.match(/^!\[([^\]]*)\]\(([^)]+)\)$/)) {
-        // Handle images ![alt text](url)
+        // Handle images
         const imgMatch = line.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
         if (imgMatch) {
           const altText = imgMatch[1];
           const imgUrl = imgMatch[2];
-          return (
-            <div key={index} className="release-image">
+          elements.push(
+            <div key={i} className="release-image">
               <img 
                 src={imgUrl} 
                 alt={altText} 
@@ -166,21 +228,32 @@ function ReleaseNotes() {
             </div>
           );
         }
+        i++;
+      } else if (line.trim() === '') {
+        elements.push(<div key={i} className="release-spacer" />);
+        i++;
+      } else if (line.trim() === '---') {
+        elements.push(<hr key={i} className="release-divider" />);
+        i++;
       } else if (line.match(/^\*[^*]+\*$/)) {
         // Italic line
-        return (
-          <p key={index} className="release-text italic">
+        elements.push(
+          <p key={i} className="release-text italic">
             {parseInlineMarkdown(line)}
           </p>
         );
+        i++;
       } else {
-        return (
-          <p key={index} className="release-text">
+        elements.push(
+          <p key={i} className="release-text">
             {parseInlineMarkdown(line)}
           </p>
         );
+        i++;
       }
-    });
+    }
+    
+    return elements;
   };
 
   return (
